@@ -33,6 +33,7 @@ function parseContentLine(line: string): Property {
     else if (c === ":" && !quote) break;
     i++;
   }
+  if (i === line.length || i === 0) throw new Error("Malformed iCalendar content line");
   const head = line.slice(0, i);
   const value = line.slice(i + 1);
   const parts: string[] = [];
@@ -49,6 +50,7 @@ function parseContentLine(line: string): Property {
   }
   parts.push(cur);
   const name = parts[0].toUpperCase();
+  if (!/^[A-Z0-9-]+$/.test(name)) throw new Error("Malformed iCalendar property name");
   const params: Record<string, string> = {};
   for (const p of parts.slice(1)) {
     const eq = p.indexOf("=");
@@ -62,23 +64,31 @@ function parseContentLine(line: string): Property {
 }
 
 export function parseICalendar(ics: string): Component {
+  if (Buffer.byteLength(ics, "utf8") > 4 * 1024 * 1024) throw new Error("iCalendar document too large");
   const lines = unfold(ics);
+  if (lines.length > 100_000 || lines.some((line) => line.length > 32_768)) throw new Error("iCalendar document exceeds parser limits");
   const root: Component = { name: "#ROOT", props: [], children: [] };
   const stack: Component[] = [root];
   for (const line of lines) {
     const prop = parseContentLine(line);
     if (prop.name === "BEGIN") {
-      const c: Component = { name: prop.value.trim().toUpperCase(), props: [], children: [] };
+      const name = prop.value.trim().toUpperCase();
+      if (!/^[A-Z0-9-]+$/.test(name) || stack.length >= 32) throw new Error("Malformed iCalendar component nesting");
+      const c: Component = { name, props: [], children: [] };
       stack[stack.length - 1].children.push(c);
       stack.push(c);
     } else if (prop.name === "END") {
-      if (stack.length > 1) stack.pop();
+      const name = prop.value.trim().toUpperCase();
+      if (stack.length <= 1 || stack[stack.length - 1].name !== name) throw new Error("Malformed iCalendar component nesting");
+      stack.pop();
     } else {
+      if (stack.length <= 1) throw new Error("Malformed iCalendar property outside component");
       stack[stack.length - 1].props.push(prop);
     }
   }
+  if (stack.length !== 1) throw new Error("Malformed iCalendar document: unclosed component");
   const vcal = root.children.find((c) => c.name === "VCALENDAR");
-  if (!vcal) throw new Error("Not an iCalendar document (missing VCALENDAR)");
+  if (!vcal || root.children.length !== 1) throw new Error("Not an iCalendar document (missing or duplicate VCALENDAR)");
   return vcal;
 }
 
