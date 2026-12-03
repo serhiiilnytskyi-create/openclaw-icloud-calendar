@@ -82,7 +82,7 @@ const pluginEntry: OpenClawPluginDefinition = definePluginEntry({
       readOnlyFromConfig = config.readOnly;
       const client = new CalDavClient({ serverUrl: config.serverUrl, username: config.appleId, password: config.appPassword });
       ctx = { session: new Session(client), config };
-      log?.info?.(`icloud-calendar: connected as ${config.appleId} (${config.timezone}${config.readOnly ? ", read-only" : ""})`);
+      log?.info?.(`icloud-calendar: configured (${config.timezone}${config.readOnly ? ", read-only" : ""})`);
       return ctx;
     }
 

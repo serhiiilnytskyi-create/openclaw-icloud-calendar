@@ -37,7 +37,7 @@ export function decodeEntities(s: string): string {
   return s.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (m, ent: string) => {
     if (ent[0] === "#") {
       const code = ent[1] === "x" || ent[1] === "X" ? parseInt(ent.slice(2), 16) : parseInt(ent.slice(1), 10);
-      const valid = Number.isInteger(code) && code >= 0x20 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
+      const valid = code === 0x9 || code === 0xa || code === 0xd || (code >= 0x20 && code <= 0xd7ff) || (code >= 0xe000 && code <= 0xfffd) || (code >= 0x10000 && code <= 0x10ffff);
       if (!valid) throw new Error("Malformed XML: invalid numeric entity");
       return String.fromCodePoint(code);
     }
@@ -100,6 +100,7 @@ export function parseXml(input: string): XmlNode {
     if (input.startsWith("<![CDATA[", lt)) {
       const end = input.indexOf("]]>", lt + 9);
       if (end === -1) throw new Error("Malformed XML: unterminated CDATA");
+      if (stack.length === 1) throw new Error("Malformed XML: CDATA outside document element");
       const content = input.slice(lt + 9, end);
       stack[stack.length - 1].node.text += content;
       i = end + 3;

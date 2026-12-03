@@ -2,7 +2,7 @@
  * Plugin configuration and secret resolution.
  */
 
-import { lstatSync, readFileSync } from "node:fs";
+import { constants, closeSync, fstatSync, openSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { CalDavError } from "./errors.js";
@@ -63,12 +63,15 @@ export function resolveSecretRef(ref: SecretRef, secretsPath = join(homedir(), "
     case "file": {
       if (ref.provider !== "secrets" || !ref.id.startsWith("/")) return undefined;
       try {
-        const st = lstatSync(secretsPath);
-        const uid = typeof process.getuid === "function" ? process.getuid() : undefined;
-        if (!st.isFile() || (st.mode & 0o077) !== 0 || (uid !== undefined && st.uid !== uid) || st.size > 1024 * 1024) return undefined;
-        const doc = JSON.parse(readFileSync(secretsPath, "utf8"));
-        const v = jsonPointer(doc, ref.id);
-        return typeof v === "string" && v ? v : undefined;
+        const fd = openSync(secretsPath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+        try {
+          const st = fstatSync(fd);
+          const uid = typeof process.getuid === "function" ? process.getuid() : undefined;
+          if (!st.isFile() || (st.mode & 0o077) !== 0 || (uid !== undefined && st.uid !== uid) || st.size > 1024 * 1024) return undefined;
+          const doc = JSON.parse(readFileSync(fd, "utf8"));
+          const v = jsonPointer(doc, ref.id);
+          return typeof v === "string" && v ? v : undefined;
+        } finally { closeSync(fd); }
       } catch {
         return undefined;
       }
