@@ -142,13 +142,13 @@ export class CalDavClient {
         continue;
       }
 
-      this.throwForStatus(res.status, method, current);
+      this.throwForStatus(res.status, method);
       const text = await res.text();
       return { status: res.status, headers: res.headers, text, url: current };
     }
   }
 
-  private throwForStatus(status: number, method: string, url: string): void {
+  private throwForStatus(status: number, method: string): void {
     if (status < 400) return;
     switch (status) {
       case 401:

@@ -45,8 +45,10 @@ describe("security hardening primitives", () => {
   it("does not return server response bodies in HTTP errors", async () => {
     const fetcher: FetchLike = async () => new Response("synthetic-secret-server-detail", {status:400});
     const client = new CalDavClient({serverUrl:"https://caldav.icloud.com",username:"person@example.test",password:"synthetic",fetch:fetcher});
-    await expect(client.request("GET","https://caldav.icloud.com/")).rejects.toThrow("GET failed (HTTP 400)");
-    await expect(client.request("GET","https://caldav.icloud.com/")).rejects.not.toThrow("synthetic-secret-server-detail");
+    const error = await client.request("GET","https://caldav.icloud.com/").then(() => null, (e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe("GET failed (HTTP 400)");
+    expect((error as Error).message).not.toContain("synthetic-secret-server-detail");
   });
   it("does not allow request options to replace Basic auth", async () => {
     let authorization = "";
