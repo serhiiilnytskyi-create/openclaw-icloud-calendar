@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "verificationStatus": "registry metadata recorded; artifact bytes/signature/attestation not independently verified",
+  "packages": {
+    "@sinclair/typebox": {
+      "version": "0.34.49",
+      "registry": "https://registry.npmjs.org/",
+      "tarball": "https://registry.npmjs.org/@sinclair/typebox/-/typebox-0.34.49.tgz",
+      "integrity": "sha512-brySQQs7Jtn0joV8Xh9ZV/hZb9Ozb0pmazDIASBkYKCjXrXU3mpcFahmK/z4YDhGkQvP9mWJbVyahdtU5wQA+A==",
+      "shasum": "4f1369234f2ecf693866476c3b2e1b54d2a9d68e",
+      "attestations": "https://registry.npmjs.org/-/npm/v1/attestations/@sinclair%2ftypebox@0.34.49"
+    }
+  },
+  "followUp": "Generate and commit a complete npm lockfile in a disposable, network-restricted dependency preparation environment; verify npm provenance attestation and downloaded tarball integrity before runtime testing."
+}

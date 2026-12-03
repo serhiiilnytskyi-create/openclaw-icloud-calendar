@@ -57,17 +57,17 @@
     "node": ">=22.19.0"
   },
   "dependencies": {
-    "@sinclair/typebox": "^0.34.49"
+    "@sinclair/typebox": "0.34.49"
   },
   "peerDependencies": {
-    "openclaw": "^2026.6.5"
+    "openclaw": "2026.6.5"
   },
   "devDependencies": {
-    "@types/node": "^26.4.0",
-    "openclaw": "^2026.6.5",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.3",
-    "vitest": "^5.0.2"
+    "@types/node": "26.4.0",
+    "openclaw": "2026.6.5",
+    "typescript": "7.0.2",
+    "vite": "8.3.3",
+    "vitest": "5.0.2"
   },
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
