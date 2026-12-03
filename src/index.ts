@@ -12,7 +12,7 @@ import { CalDavClient } from "./caldav/client.js";
 import { Session } from "./caldav/discovery.js";
 import { resolveConfig, type RawPluginConfig, type ResolvedConfig } from "./config.js";
 import { CalDavError } from "./errors.js";
-import { datamarkingPreamble, markCalendar, markEvent } from "./sanitize.js";
+import { datamarkingPreamble, markCalendar, markEvent, markUntrustedText } from "./sanitize.js";
 import { safeExternalText } from "./security-hardening.js";
 import { handleCreate, handleDelete, handleEvents, handleGet, handleList, handleUpdate, type Context } from "./tools/handlers.js";
 import { createSchema, deleteSchema, eventsSchema, getSchema, listSchema, updateSchema } from "./tools/schemas.js";
@@ -47,7 +47,7 @@ function ok(payload: Record<string, unknown>, details: Record<string, unknown> =
 
 function fail(e: unknown, action: string): ToolResult {
   const code = e instanceof CalDavError ? e.code : "server_error";
-  const message = e instanceof Error ? e.message : String(e);
+  const message = code === "auth_failed" ? "Calendar authentication failed" : code === "not_configured" ? "Calendar plugin is not configured" : code === "read_only_calendar" ? "Calendar is read-only" : code === "not_found" ? "Calendar or event was not found or is not allowed" : code === "conflict" ? "Calendar item changed or is locked" : code === "invalid_input" ? "Calendar request contains invalid input" : "Calendar service request failed";
   return ok({ success: false, error: { code, message } }, { action, errorCode: code });
 }
 
@@ -112,7 +112,7 @@ const pluginEntry: OpenClawPluginDefinition = definePluginEntry({
         try {
           const c = await getContext();
           const res = await handleEvents(c, params as EventsParams);
-          return ok({ preamble: datamarkingPreamble(), ...res, events: res.events.map(markEvent) }, { action: "events", count: res.count, truncated: res.truncated });
+          return ok({ preamble: datamarkingPreamble(), ...res, calendars: res.calendars.map((name) => markUntrustedText(name, "calendar.name")), warnings: res.warnings?.map((warning) => markUntrustedText(warning, "server.warning")), events: res.events.map(markEvent) }, { action: "events", count: res.count, truncated: res.truncated });
         } catch (e) {
           return fail(e, "events");
         }
@@ -180,7 +180,7 @@ const pluginEntry: OpenClawPluginDefinition = definePluginEntry({
           try {
             const c = await getContext();
             const res = await handleDelete(c, params as DeleteParams);
-            return ok({ success: true, ...res }, { action: "delete", uid: res.uid });
+            return ok({ success: true, ...res, calendar: markUntrustedText(res.calendar, "calendar.name"), title: markUntrustedText(res.title, "event.title") }, { action: "delete", uid: res.uid });
           } catch (e) {
             return fail(e, "delete");
           }
