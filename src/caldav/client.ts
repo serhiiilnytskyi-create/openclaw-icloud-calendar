@@ -49,8 +49,6 @@ export function baseDomain(hostname: string): string {
 
 export class CalDavClient {
   readonly serverUrl: string;
-  /** The configured HTTPS origin is the trust anchor for all DAV URLs. */
-  readonly trustedOrigin: string;
   private readonly authHeader: string;
   private readonly fetchImpl: FetchLike;
   private readonly timeoutMs: number;
@@ -62,7 +60,6 @@ export class CalDavClient {
       throw new CalDavError("invalid_input", "serverUrl must be an HTTPS URL without userinfo or a fragment");
     }
     this.serverUrl = url.toString();
-    this.trustedOrigin = url.origin;
     this.authHeader = "Basic " + Buffer.from(`${opts.username}:${opts.password}`, "utf8").toString("base64");
     this.fetchImpl = opts.fetch ?? ((input, init) => fetch(input, init));
     this.timeoutMs = opts.timeoutMs ?? 30_000;
@@ -145,15 +142,14 @@ export class CalDavClient {
         continue;
       }
 
+      this.throwForStatus(res.status, method, current);
       const text = await res.text();
-      this.throwForStatus(res.status, method, current, text);
       return { status: res.status, headers: res.headers, text, url: current };
     }
   }
 
-  private throwForStatus(status: number, method: string, url: string, body: string): void {
+  private throwForStatus(status: number, method: string, url: string): void {
     if (status < 400) return;
-    const path = safePath(url);
     switch (status) {
       case 401:
       case 403:
@@ -212,11 +208,6 @@ function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-function describe(e: unknown): string {
-  if (e instanceof Error) return e.name === "AbortError" ? "timeout" : e.message;
-  return String(e);
-}
-
 function safeHost(url: string): string {
   try {
     return new URL(url).hostname;
@@ -225,12 +216,3 @@ function safeHost(url: string): string {
   }
 }
 
-/** Path only, so error messages never include a userinfo component. */
-function safePath(url: string): string {
-  try {
-    const u = new URL(url);
-    return u.pathname;
-  } catch {
-    return "<url>";
-  }
-}

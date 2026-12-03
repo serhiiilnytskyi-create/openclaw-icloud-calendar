@@ -41,7 +41,8 @@ export function decodeEntities(s: string): string {
       if (!valid) throw new Error("Malformed XML: invalid numeric entity");
       return String.fromCodePoint(code);
     }
-    return ent in ENTITIES ? ENTITIES[ent] : m;
+    if (!(ent in ENTITIES)) throw new Error("Malformed XML: unsupported entity");
+    return ENTITIES[ent];
   });
 }
 
@@ -143,7 +144,7 @@ export function parseXml(input: string): XmlNode {
     const body = selfClosing ? tag.slice(0, -1) : tag;
     const spaceIdx = body.search(/\s/);
     const qname = spaceIdx === -1 ? body : body.slice(0, spaceIdx);
-    if (!/^[A-Za-z_][A-Za-z0-9_.:-]*$/.test(qname)) throw new Error("Malformed XML: invalid element name");
+    if (!/^[A-Za-z_][A-Za-z0-9_.-]*(?::[A-Za-z_][A-Za-z0-9_.-]*)?$/.test(qname)) throw new Error("Malformed XML: invalid element name");
     if (stack.length >= 64) throw new Error("Malformed XML: nesting too deep");
     const attrs = spaceIdx === -1 ? {} : parseAttrs(body.slice(spaceIdx));
 
