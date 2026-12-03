@@ -2,7 +2,7 @@
  * Plugin configuration and secret resolution.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { CalDavError } from "./errors.js";
@@ -35,7 +35,9 @@ export interface ResolvedConfig {
 export const DEFAULT_SERVER_URL = "https://caldav.icloud.com";
 
 export function isSecretRef(value: unknown): value is SecretRef {
-  return typeof value === "object" && value !== null && "source" in value && "provider" in value && "id" in value;
+  if (!value || typeof value !== "object") return false;
+  const ref = value as Record<string, unknown>;
+  return (ref.source === "env" || ref.source === "file") && typeof ref.provider === "string" && typeof ref.id === "string" && ref.id.length > 0;
 }
 
 /** RFC 6901 JSON pointer lookup. */
@@ -47,7 +49,7 @@ export function jsonPointer(doc: unknown, pointer: string): unknown {
     .map((p) => p.replace(/~1/g, "/").replace(/~0/g, "~"));
   let cur: unknown = doc;
   for (const p of parts) {
-    if (cur == null || typeof cur !== "object") return undefined;
+    if (cur == null || typeof cur !== "object" || !Object.prototype.hasOwnProperty.call(cur, p)) return undefined;
     cur = (cur as Record<string, unknown>)[p];
   }
   return cur;
@@ -56,11 +58,14 @@ export function jsonPointer(doc: unknown, pointer: string): unknown {
 export function resolveSecretRef(ref: SecretRef, secretsPath = join(homedir(), ".openclaw", "secrets.json")): string | undefined {
   switch (ref.source) {
     case "env":
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(ref.id)) return undefined;
       return process.env[ref.id] || undefined;
     case "file": {
-      if (ref.provider !== "secrets") return undefined;
-      if (!existsSync(secretsPath)) return undefined;
+      if (ref.provider !== "secrets" || !ref.id.startsWith("/")) return undefined;
       try {
+        const st = lstatSync(secretsPath);
+        const uid = typeof process.getuid === "function" ? process.getuid() : undefined;
+        if (!st.isFile() || (st.mode & 0o077) !== 0 || (uid !== undefined && st.uid !== uid) || st.size > 1024 * 1024) return undefined;
         const doc = JSON.parse(readFileSync(secretsPath, "utf8"));
         const v = jsonPointer(doc, ref.id);
         return typeof v === "string" && v ? v : undefined;
