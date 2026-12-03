@@ -37,7 +37,9 @@ export function decodeEntities(s: string): string {
   return s.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (m, ent: string) => {
     if (ent[0] === "#") {
       const code = ent[1] === "x" || ent[1] === "X" ? parseInt(ent.slice(2), 16) : parseInt(ent.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : m;
+      const valid = Number.isInteger(code) && code >= 0x20 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
+      if (!valid) throw new Error("Malformed XML: invalid numeric entity");
+      return String.fromCodePoint(code);
     }
     return ent in ENTITIES ? ENTITIES[ent] : m;
   });
@@ -54,6 +56,7 @@ export function escapeXml(s: string): string {
 interface Frame {
   node: XmlNode;
   nsMap: Record<string, string>;
+  qname: string;
 }
 
 function parseAttrs(raw: string): Record<string, string> {
@@ -67,14 +70,16 @@ function parseAttrs(raw: string): Record<string, string> {
 }
 
 export function parseXml(input: string): XmlNode {
+  if (input.length > 4 * 1024 * 1024) throw new Error("Malformed XML: document too large");
   const root: XmlNode = { ns: "", local: "#document", attrs: {}, children: [], text: "" };
-  const stack: Frame[] = [{ node: root, nsMap: { xml: "http://www.w3.org/XML/1998/namespace" } }];
+  const stack: Frame[] = [{ node: root, nsMap: { xml: "http://www.w3.org/XML/1998/namespace" }, qname: "" }];
   let i = 0;
   const n = input.length;
 
   const appendText = (t: string) => {
     if (!t) return;
     const top = stack[stack.length - 1];
+    if (stack.length === 1 && t.trim()) throw new Error("Malformed XML: text outside document element");
     top.node.text += decodeEntities(t);
   };
 
@@ -88,27 +93,25 @@ export function parseXml(input: string): XmlNode {
 
     if (input.startsWith("<!--", lt)) {
       const end = input.indexOf("-->", lt + 4);
-      i = end === -1 ? n : end + 3;
+      if (end === -1) throw new Error("Malformed XML: unterminated comment");
+      i = end + 3;
       continue;
     }
     if (input.startsWith("<![CDATA[", lt)) {
       const end = input.indexOf("]]>", lt + 9);
-      const content = end === -1 ? input.slice(lt + 9) : input.slice(lt + 9, end);
+      if (end === -1) throw new Error("Malformed XML: unterminated CDATA");
+      const content = input.slice(lt + 9, end);
       stack[stack.length - 1].node.text += content;
-      i = end === -1 ? n : end + 3;
+      i = end + 3;
       continue;
     }
     if (input.startsWith("<?", lt)) {
       const end = input.indexOf("?>", lt + 2);
-      i = end === -1 ? n : end + 2;
+      if (end === -1) throw new Error("Malformed XML: unterminated processing instruction");
+      i = end + 2;
       continue;
     }
-    if (input.startsWith("<!", lt)) {
-      // DOCTYPE or similar: skip to '>'
-      const end = input.indexOf(">", lt + 2);
-      i = end === -1 ? n : end + 1;
-      continue;
-    }
+    if (input.startsWith("<!", lt)) throw new Error("Malformed XML: declarations and DTDs are not supported");
 
     // Find the end of the tag, respecting quoted attribute values.
     let j = lt + 1;
@@ -129,8 +132,9 @@ export function parseXml(input: string): XmlNode {
     i = j + 1;
 
     if (tag[0] === "/") {
-      // closing tag
-      if (stack.length > 1) stack.pop();
+      const closing = tag.slice(1).trim();
+      if (stack.length === 1 || stack[stack.length - 1].qname !== closing) throw new Error("Malformed XML: mismatched closing tag");
+      stack.pop();
       continue;
     }
 
@@ -138,6 +142,8 @@ export function parseXml(input: string): XmlNode {
     const body = selfClosing ? tag.slice(0, -1) : tag;
     const spaceIdx = body.search(/\s/);
     const qname = spaceIdx === -1 ? body : body.slice(0, spaceIdx);
+    if (!/^[A-Za-z_][A-Za-z0-9_.:-]*$/.test(qname)) throw new Error("Malformed XML: invalid element name");
+    if (stack.length >= 64) throw new Error("Malformed XML: nesting too deep");
     const attrs = spaceIdx === -1 ? {} : parseAttrs(body.slice(spaceIdx));
 
     const parentMap = stack[stack.length - 1].nsMap;
@@ -155,8 +161,9 @@ export function parseXml(input: string): XmlNode {
 
     const node: XmlNode = { ns, local, attrs, children: [], text: "" };
     stack[stack.length - 1].node.children.push(node);
-    if (!selfClosing) stack.push({ node, nsMap });
+    if (!selfClosing) stack.push({ node, nsMap, qname });
   }
+  if (stack.length !== 1 || root.children.length !== 1) throw new Error("Malformed XML: incomplete or multiple document elements");
   return root;
 }
 
