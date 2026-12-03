@@ -13,6 +13,7 @@ import { Session } from "./caldav/discovery.js";
 import { resolveConfig, type RawPluginConfig, type ResolvedConfig } from "./config.js";
 import { CalDavError } from "./errors.js";
 import { datamarkingPreamble, markCalendar, markEvent } from "./sanitize.js";
+import { safeExternalText } from "./security-hardening.js";
 import { handleCreate, handleDelete, handleEvents, handleGet, handleList, handleUpdate, type Context } from "./tools/handlers.js";
 import { createSchema, deleteSchema, eventsSchema, getSchema, listSchema, updateSchema } from "./tools/schemas.js";
 
@@ -27,10 +28,21 @@ interface ToolResult {
   details: Record<string, unknown> | null;
 }
 
+function sanitizeOutput(value: unknown): unknown {
+  if (typeof value === "string") return safeExternalText(value);
+  if (Array.isArray(value)) return value.map(sanitizeOutput);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [safeExternalText(k, 128), sanitizeOutput(v)]));
+  }
+  return value;
+}
+
 function ok(payload: Record<string, unknown>, details: Record<string, unknown> = {}): ToolResult {
-  // Code Mode exposes details rather than content. Preserve the already-marked
-  // payload in both representations, alongside the existing action metadata.
-  return { content: [{ type: "text", text: JSON.stringify(payload, null, 2) }], details: { ...details, ...payload } };
+  // Clean every returned string, including metadata/warnings/errors, in both
+  // content and Code Mode details. Explicit event/calendar marking stays intact.
+  const cleanPayload = sanitizeOutput(payload) as Record<string, unknown>;
+  const cleanDetails = sanitizeOutput(details) as Record<string, unknown>;
+  return { content: [{ type: "text", text: JSON.stringify(cleanPayload, null, 2) }], details: { ...cleanDetails, ...cleanPayload } };
 }
 
 function fail(e: unknown, action: string): ToolResult {
