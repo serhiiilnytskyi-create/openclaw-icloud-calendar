@@ -11,6 +11,7 @@
 
 import { CalDavError } from "../errors.js";
 import { parseMultiStatus, type MultiStatusResponse } from "./xml.js";
+import { safeHttpError, trustedRedirectTarget } from "../security-hardening.js";
 
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -48,8 +49,8 @@ export function baseDomain(hostname: string): string {
 
 export class CalDavClient {
   readonly serverUrl: string;
-  /** Credentials are only ever sent to hosts within this registrable domain (from serverUrl). */
-  readonly trustedDomain: string;
+  /** The configured HTTPS origin is the trust anchor for all DAV URLs. */
+  readonly trustedOrigin: string;
   private readonly authHeader: string;
   private readonly fetchImpl: FetchLike;
   private readonly timeoutMs: number;
@@ -57,27 +58,20 @@ export class CalDavClient {
 
   constructor(opts: ClientOptions) {
     const url = new URL(opts.serverUrl);
-    if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") {
-      throw new CalDavError("invalid_input", "serverUrl must use https (credentials are sent with HTTP Basic auth)");
+    if (url.protocol !== "https:" || url.username || url.password || url.hash) {
+      throw new CalDavError("invalid_input", "serverUrl must be an HTTPS URL without userinfo or a fragment");
     }
     this.serverUrl = url.toString();
-    this.trustedDomain = baseDomain(url.hostname);
+    this.trustedOrigin = url.origin;
     this.authHeader = "Basic " + Buffer.from(`${opts.username}:${opts.password}`, "utf8").toString("base64");
     this.fetchImpl = opts.fetch ?? ((input, init) => fetch(input, init));
     this.timeoutMs = opts.timeoutMs ?? 30_000;
     this.userAgent = opts.userAgent ?? "openclaw-icloud-calendar/0.1";
   }
 
-  /** True if credentials may be sent to this URL (same registrable domain as serverUrl, https). */
+  /** Trust same-origin HTTPS URLs and Apple's CalDAV shard redirects only. */
   isTrustedUrl(url: string): boolean {
-    try {
-      const u = new URL(url);
-      if (u.protocol !== "https:" && !(u.hostname === "localhost" || u.hostname === "127.0.0.1")) return false;
-      const host = u.hostname.toLowerCase();
-      return host === this.trustedDomain || host.endsWith("." + this.trustedDomain);
-    } catch {
-      return false;
-    }
+    return trustedRedirectTarget(url, this.serverUrl) !== null;
   }
 
   /** Resolve a possibly-relative href against the server or a base URL. */
@@ -127,7 +121,7 @@ export class CalDavClient {
           await sleep(500);
           continue;
         }
-        throw new CalDavError("server_error", `Network error talking to CalDAV server: ${describe(e)}`);
+        throw new CalDavError("server_error", "Network request failed or timed out");
       }
 
       if (res.status >= 300 && res.status < 400) {
@@ -168,15 +162,15 @@ export class CalDavClient {
           status,
         );
       case 404:
-        throw new CalDavError("not_found", `${method} ${path}: not found`, status);
+        throw new CalDavError("not_found", safeHttpError(method, status), status);
       case 412:
-        throw new CalDavError("conflict", `${method} ${path}: precondition failed (the event changed on the server)`, status);
+        throw new CalDavError("conflict", safeHttpError(method, status), status);
       case 423:
-        throw new CalDavError("conflict", `${method} ${path}: resource is locked`, status);
+        throw new CalDavError("conflict", safeHttpError(method, status), status);
       default:
         throw new CalDavError(
           "server_error",
-          `${method} ${path}: HTTP ${status}${body ? " " + body.slice(0, 200).replace(/\s+/g, " ") : ""}`,
+          safeHttpError(method, status),
           status,
         );
     }
