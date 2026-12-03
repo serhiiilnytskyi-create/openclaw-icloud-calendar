@@ -38,7 +38,7 @@ export function isSuspicious(text: string): boolean {
 }
 
 export function markUntrustedText(text: string, fieldName: string): string {
-  const safeText = safeExternalText(text);
+  const safeText = safeExternalText(text, 3000);
   let marked = `${START} ${safeText} ${END}`;
   if (isSuspicious(safeText)) {
     marked =

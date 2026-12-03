@@ -19,7 +19,7 @@ export function trustedRedirectTarget(raw: string, originRaw: string): string | 
 /** Remove control characters and bound hostile external text before exposure. */
 export function safeExternalText(value: unknown, max = 4096): string {
   const s = typeof value === "string" ? value : "";
-  return s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "�").slice(0, max);
+  return s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g, "�").slice(0, max);
 }
 
 /** Public errors contain no response body, server-supplied path, or credential. */

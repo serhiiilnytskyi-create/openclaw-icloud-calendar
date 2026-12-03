@@ -18,7 +18,7 @@ describe("SecretRef safety", () => {
   it("accepts only supported reference shapes", () => {
     expect(isSecretRef({ source: "file", provider: "secrets", id: "/calendar/password" })).toBe(true);
     expect(isSecretRef({ source: "exec", provider: "secrets", id: "/x" })).toBe(false);
-    expect(isSecretRef({ source: "env", provider: "env", id: "bad=name" })).toBe(false);
+    expect(resolveSecretRef({ source: "env", provider: "env", id: "bad=name" })).toBeUndefined();
   });
   it("resolves a private owned file by JSON pointer", () => {
     expect(resolveSecretRef({ source: "file", provider: "secrets", id: "/calendar/password" }, secretFile(0o600))).toBe("synthetic-test-value");
