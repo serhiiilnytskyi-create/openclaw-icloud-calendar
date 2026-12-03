@@ -93,12 +93,13 @@ export class CalDavClient {
     // eslint-disable-next-line no-constant-condition
     while (true) {
       const headers: Record<string, string> = {
-        Authorization: this.authHeader,
         "User-Agent": this.userAgent,
         Accept: "*/*",
         ...(opts.depth !== undefined ? { Depth: opts.depth } : {}),
         ...(opts.body !== undefined ? { "Content-Type": "application/xml; charset=utf-8" } : {}),
         ...(opts.headers ?? {}),
+        // Never allow per-request headers to replace the credential boundary.
+        Authorization: this.authHeader,
       };
       let res: Response;
       try {

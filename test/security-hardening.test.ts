@@ -42,4 +42,18 @@ describe("security hardening primitives", () => {
   it("rejects plaintext loopback endpoints", () => {
     expect(() => new CalDavClient({serverUrl:"http://localhost:7777",username:"x",password:"y"})).toThrow(/HTTPS/);
   });
+  it("does not return server response bodies in HTTP errors", async () => {
+    const fetcher: FetchLike = async () => new Response("synthetic-secret-server-detail", {status:400});
+    const client = new CalDavClient({serverUrl:"https://caldav.icloud.com",username:"person@example.test",password:"synthetic",fetch:fetcher});
+    await expect(client.request("GET","https://caldav.icloud.com/")).rejects.toThrow("GET failed (HTTP 400)");
+    await expect(client.request("GET","https://caldav.icloud.com/")).rejects.not.toThrow("synthetic-secret-server-detail");
+  });
+  it("does not allow request options to replace Basic auth", async () => {
+    let authorization = "";
+    const fetcher: FetchLike = async (_input, init) => { authorization = new Headers(init.headers).get("authorization") || ""; return new Response("ok",{status:200}); };
+    const client = new CalDavClient({serverUrl:"https://caldav.icloud.com",username:"person@example.test",password:"synthetic",fetch:fetcher});
+    await client.request("GET","https://caldav.icloud.com/",{headers:{Authorization:"Bearer attacker"}});
+    expect(authorization.startsWith("Basic ")).toBe(true);
+  });
+
 });
